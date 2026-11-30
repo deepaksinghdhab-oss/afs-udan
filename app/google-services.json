@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "207473468773",
+    "project_id": "afs-udaan",
+    "storage_bucket": "afs-udaan.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:207473468773:android:e899b2e5a85a7acee76d8c",
+        "android_client_info": {
+          "package_name": "org.safaltakiudaan.udaan"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCAV9KMVO7jrT_FXDoU2MRYeqN76oGU8m8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
