@@ -22,10 +22,13 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      # Explicit package list overrides the action's default list, which includes the obsolete "tools" package.
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-34 build-tools;34.0.0'
 
-      # Gradle 8.7 is only used to (re)generate the wrapper if gradle-wrapper.jar is missing.
+      # Gradle 8.7 is only used to generate the wrapper if gradle-wrapper.jar is missing.
       - name: Set up Gradle 8.7
         uses: gradle/actions/setup-gradle@v4
         with:
@@ -50,13 +53,3 @@ jobs:
           path: '**/build/outputs/apk/debug/*.apk'
           if-no-files-found: error
           retention-days: 30
-
-      - name: Upload generated wrapper (commit these to the repo)
-        uses: actions/upload-artifact@v4
-        with:
-          name: gradle-wrapper-files
-          path: |
-            gradlew
-            gradlew.bat
-            gradle/wrapper/
-          if-no-files-found: ignore
