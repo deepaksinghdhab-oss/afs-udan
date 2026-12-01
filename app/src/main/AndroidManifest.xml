@@ -1,12 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- No storage permission needed: files are opened through the system file picker (SAF)
-         or received via Share / Open-with, which grant temporary read access. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <queries>
         <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
+        <package android:name="com.google.android.youtube" />
     </queries>
     <application
+        android:name=".UdaanApp"
         android:allowBackup="true"
         android:icon="@drawable/ic_launcher"
         android:label="@string/app_name"
@@ -19,7 +21,11 @@
             </intent-filter>
         </activity>
 
-        <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop">
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden">
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -36,6 +42,8 @@
             </intent-filter>
         </activity>
 
+        <activity android:name=".AuthActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".TeacherActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".SettingsActivity" android:exported="false" />
         <activity android:name=".InfoActivity" android:exported="false" />
 

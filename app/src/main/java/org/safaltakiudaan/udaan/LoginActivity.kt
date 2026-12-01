@@ -2,33 +2,49 @@ package org.safaltakiudaan.udaan
 
 import android.content.Intent
 import android.os.Bundle
-import android.widget.LinearLayout
 import android.widget.ScrollView
-import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 
 class LoginActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        title = "Udaan Login"
-        if (prefs().getBoolean("entered", false)) { enter(false); return }
+        title = "$APP_NAME ${tr("Login", "लॉगिन")}"
+        val prefs = AppPrefs(this)
 
-        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(8), dp(48), dp(8), dp(16)) }
-        col.addView(heading("Udaan", 34f))
-        col.addView(body("by $FOUNDATION"))
-        col.addView(body("Sign in to continue, or skip login to start reading right away."))
-        col.addView(bigButton("Sign in with Google", "Sign in with Google") {
-            AuthManager.signInWithGoogle(this) { ok, msg ->
-                if (ok) enter(true) else Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
-            }
+        val fromLauncher = intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_LAUNCHER)
+        if (savedInstanceState == null && fromLauncher) playChime()
+
+        if (prefs.entered) {
+            openMain()
+            return
+        }
+
+        val col = column().apply { setPadding(dp(8), dp(40), dp(8), dp(16)) }
+        col.addView(heading(APP_NAME, 34f))
+        col.addView(body(tr("by $ORGANIZATION", "$ORGANIZATION की ओर से")))
+        col.addView(body(tr("Choose how you want to continue.", "आगे बढ़ने का तरीका चुनें।")))
+        col.addView(bigButton(tr("Student Login", "छात्र लॉगिन"), tr("Student login", "छात्र लॉगिन")) {
+            startActivity(Intent(this, AuthActivity::class.java).putExtra("role", "student"))
         })
-        col.addView(bigButton("Skip Login / Continue", "Skip login and continue") { enter(true) })
+        col.addView(bigButton(tr("Teacher Login", "शिक्षक लॉगिन"), tr("Teacher login", "शिक्षक लॉगिन")) {
+            startActivity(Intent(this, AuthActivity::class.java).putExtra("role", "teacher"))
+        })
+        col.addView(
+            bigButton(
+                tr("Continue as Guest", "अतिथि के रूप में जारी रखें"),
+                tr("Continue as a guest. Free tutorials and previews only", "अतिथि के रूप में जारी रखें। केवल मुफ़्त ट्यूटोरियल और प्रीव्यू")
+            ) {
+                prefs.role = "guest"
+                prefs.displayName = ""
+                prefs.entered = true
+                openMain()
+            }
+        )
         setContentView(ScrollView(this).apply { addView(col) })
     }
 
-    private fun enter(remember: Boolean) {
-        if (remember) prefs().edit().putBoolean("entered", true).apply()
-        startActivity(Intent(this, MainActivity::class.java).apply { data = intent.data; action = intent.action })
+    private fun openMain() {
+        startActivity(Intent(this, MainActivity::class.java))
         finish()
     }
 }

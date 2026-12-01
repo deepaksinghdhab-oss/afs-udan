@@ -1,8 +1,11 @@
-# afs-udan (Udaan) - Safalta Ki Udaan Foundation
-Developer: Deepak Singh Rajput
+# AFS Udaan 1.2
+Developer: Deepak Singh Rajput - Founder of Safalta Ki Udaan
 
-Versions: Gradle 8.7, AGP 8.5.2, Kotlin 1.9.24, JDK 17, compileSdk/targetSdk 34, minSdk 24.
+Gradle 8.7, AGP 8.5.2, Kotlin 1.9.24, JDK 17, compileSdk/targetSdk 34, minSdk 24.
 
-Build locally: `./gradlew assembleDebug` -> app/build/outputs/apk/debug/app-debug.apk
-Build on GitHub: push to main, then Actions > Android Build > Artifacts > udaan-debug-apk.
-Firebase later: add app/google-services.json and uncomment the Firebase lines in both build.gradle.kts files.
+Build: ./gradlew assembleDebug  |  Release: ./gradlew assembleRelease (needs a signing config to install).
+R8 is off by default; app/proguard-rules.pro is ready. To enable, set isMinifyEnabled = true in app/build.gradle.kts.
+
+Firebase: put google-services.json in app/ (the plugin is applied automatically when it exists).
+Collections: classes (title, teacher, url, free, createdAt), tutorials (title, url, free, createdAt),
+teachers/{uid}, live/current (isLive, title, schedule, streamUrl).

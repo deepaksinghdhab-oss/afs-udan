@@ -1,0 +1,4 @@
+<resources>
+    <item name="container" type="id" />
+    <item name="bottom_nav" type="id" />
+</resources>
