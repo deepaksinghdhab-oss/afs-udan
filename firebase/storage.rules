@@ -1,0 +1,34 @@
+rules_version = '2';
+
+// AFS Udaan - Storage rules. Paste into Firebase console > Storage > Rules, then Publish.
+// Cross-service checks (firestore.exists) need the Firestore database to be in the same project.
+// Download links carry a token, so private posts stay private only because their Firestore document is
+// unreadable to others; do not share the link of a private post.
+
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function signedIn() { return request.auth != null; }
+    function isAdmin() { return signedIn() && firestore.exists(/databases/(default)/documents/admins/$(request.auth.uid)); }
+    function isBlocked() { return signedIn() && firestore.exists(/databases/(default)/documents/blocked/$(request.auth.uid)); }
+    function isTeacher() { return signedIn() && firestore.exists(/databases/(default)/documents/teachers/$(request.auth.uid)); }
+
+    // Teacher audio. Only a registered, unblocked teacher can upload to their own folder (audio, up to 100 MB).
+    match /classes/{uid}/{file} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.auth.uid == uid && !isBlocked() && isTeacher()
+                    && request.resource.size < 100 * 1024 * 1024
+                    && request.resource.contentType.matches('audio/.*|video/mp4|application/octet-stream');
+      allow delete: if signedIn() && (request.auth.uid == uid || isAdmin());
+    }
+
+    // Student voice questions (up to 5 MB).
+    match /questions/{uid}/{file} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.auth.uid == uid && !isBlocked()
+                    && request.resource.size < 5 * 1024 * 1024
+                    && request.resource.contentType.matches('audio/.*|video/mp4|application/octet-stream');
+      allow delete: if signedIn() && (request.auth.uid == uid || isAdmin());
+    }
+  }
+}

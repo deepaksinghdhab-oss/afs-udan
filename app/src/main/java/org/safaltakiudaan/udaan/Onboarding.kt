@@ -48,6 +48,7 @@ fun showOnboarding(activity: AppCompatActivity, replay: Boolean = false) {
         minHeight = activity.dp(64)
         setPadding(activity.dp(16), 0, activity.dp(16), 0)
         isChecked = !replay && prefs.hideWelcome
+        visibility = View.GONE
     }
     val content = LinearLayout(activity).apply {
         orientation = LinearLayout.VERTICAL
@@ -62,6 +63,7 @@ fun showOnboarding(activity: AppCompatActivity, replay: Boolean = false) {
         .create()
 
     fun updateButton() {
+        dontShow.visibility = if (step == lastStep) View.VISIBLE else View.GONE
         val label = if (step == lastStep) tr("OK, Start", "ठीक है, शुरू करें") else tr("Next", "आगे")
         dialog.getButton(DialogInterface.BUTTON_POSITIVE)?.apply {
             text = label

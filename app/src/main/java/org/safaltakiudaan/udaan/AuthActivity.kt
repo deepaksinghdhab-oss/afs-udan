@@ -76,7 +76,7 @@ class AuthActivity : AppCompatActivity() {
 
         col.addView(bigButton(tr("Log in", "लॉगिन करें"), tr("Log in with email and password", "ईमेल और पासवर्ड से लॉगिन करें")) { submit(false) })
         col.addView(bigButton(tr("Create account", "खाता बनाएँ"), tr("Create a new account", "नया खाता बनाएँ")) { submit(true) })
-        setContentView(ScrollView(this).apply { addView(col) })
+        setScreen(col)
     }
 
     private fun startGoogle() {
@@ -116,6 +116,8 @@ class AuthActivity : AppCompatActivity() {
         prefs.role = if (teacher) "teacher" else "student"
         prefs.entered = true
         if (name.isNotBlank()) prefs.displayName = name
+        Cloud.saveUserProfile(this, prefs.role, prefs.displayName)
+        Cloud.refreshAccount(this)
         val next = if (teacher) TeacherActivity::class.java else MainActivity::class.java
         startActivity(Intent(this, next).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
         finish()

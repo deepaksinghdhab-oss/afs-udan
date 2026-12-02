@@ -1,0 +1,85 @@
+rules_version = '2';
+
+// AFS Udaan - Firestore rules. Paste into Firebase console > Firestore > Rules, then Publish.
+//
+// Who can do what
+//   Public posts      : anyone can read; only a registered teacher can create; the owner or an admin can delete.
+//   Private posts     : only the owner and admins can read.
+//   Student questions : the student, the class's teacher and admins can read; only the student creates.
+//   Blocked users     : cannot create or change anything (blocked/{uid} exists).
+//   Admins            : listed in admins/{uid}. Nobody can write admins or blocked from the app except admins
+//                       (and admins/ is created by hand in the console).
+//
+// Teacher check: a registered teacher is anyone with teachers/{uid}, which the app creates when the teacher form
+// is saved. That is self-service. For approval-before-upload, change the teachers create rule to
+// "allow create: if isAdmin();" and add an Approve button to the Admin panel.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function me() { return request.auth.uid; }
+    function isAdmin() { return signedIn() && exists(/databases/$(database)/documents/admins/$(me())); }
+    function isBlocked() { return signedIn() && exists(/databases/$(database)/documents/blocked/$(me())); }
+    function isTeacher() { return signedIn() && exists(/databases/$(database)/documents/teachers/$(me())); }
+    function canWrite() { return signedIn() && !isBlocked(); }
+
+    match /admins/{uid} {
+      allow read: if signedIn() && (me() == uid || isAdmin());
+      allow write: if false;
+    }
+
+    match /blocked/{uid} {
+      allow read: if signedIn() && (me() == uid || isAdmin());
+      allow write: if isAdmin();
+    }
+
+    match /users/{uid} {
+      allow read: if signedIn() && (me() == uid || isAdmin());
+      allow create, update: if canWrite() && me() == uid;
+      allow delete: if isAdmin();
+    }
+
+    match /teachers/{uid} {
+      allow read: if signedIn() && (me() == uid || isAdmin());
+      allow create, update: if canWrite() && me() == uid;
+      allow delete: if isAdmin();
+    }
+
+    // Classes and audio tutorials (field kind = "class" or "tutorial").
+    // Existing posts without isPublic must be given isPublic = true once, or they will not be readable.
+    match /classes/{id} {
+      allow read: if resource.data.isPublic == true
+                  || (signedIn() && resource.data.ownerUid == me())
+                  || isAdmin();
+      allow create: if canWrite() && isTeacher()
+                    && request.resource.data.ownerUid == me()
+                    && request.resource.data.isPublic is bool;
+      allow update: if (canWrite() && resource.data.ownerUid == me()) || isAdmin();
+      allow delete: if (canWrite() && resource.data.ownerUid == me()) || isAdmin();
+    }
+
+    // YouTube tutorial links.
+    match /tutorials/{id} {
+      allow read: if true;
+      allow create: if canWrite() && isTeacher() && request.resource.data.ownerUid == me();
+      allow update, delete: if (canWrite() && resource.data.ownerUid == me()) || isAdmin();
+    }
+
+    // Student voice questions.
+    match /questions/{id} {
+      allow read: if signedIn() && (resource.data.studentUid == me()
+                  || resource.data.teacherUid == me()
+                  || isAdmin());
+      allow create: if canWrite() && request.resource.data.studentUid == me();
+      allow update: if signedIn() && (resource.data.teacherUid == me() || isAdmin());
+      allow delete: if signedIn() && (resource.data.studentUid == me() || isAdmin());
+    }
+
+    // Live class details are read by everyone and changed only by admins.
+    match /live/{doc} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+  }
+}

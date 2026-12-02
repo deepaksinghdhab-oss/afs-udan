@@ -2,7 +2,6 @@ package org.safaltakiudaan.udaan
 
 import android.content.Context
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
-import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
 import android.widget.ScrollView
 
@@ -10,18 +9,21 @@ class RecordedSection(context: Context) : LinearLayout(context) {
     var onStarted: (() -> Unit)? = null
 
     private val prefs = AppPrefs(context)
-    private val panel = PlayerPanel(context)
+    private val player = ClassPlayer(context)
     private val list = LinearLayout(context)
     private var remote: List<AudioItem> = emptyList()
     private var detached = false
 
     init {
         orientation = VERTICAL
-        panel.visibility = GONE
-        panel.onStarted = { onStarted?.invoke() }
         list.orientation = VERTICAL
-        addView(panel, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        addView(ScrollView(context).apply { addView(list) }, LayoutParams(MATCH_PARENT, 0, 1f))
+        player.onStarted = { onStarted?.invoke() }
+        val column = LinearLayout(context).apply {
+            orientation = VERTICAL
+            addView(player)
+            addView(list)
+        }
+        addView(ScrollView(context).apply { addView(column) }, LayoutParams(MATCH_PARENT, 0, 1f))
         render()
         reload()
     }
@@ -38,17 +40,15 @@ class RecordedSection(context: Context) : LinearLayout(context) {
             )
             return
         }
-        panel.previewLimitMs = if (guest) PREVIEW_LIMIT_MS else 0
-        panel.visibility = VISIBLE
-        panel.open(item, resume)
+        player.open(item, resume, if (guest) PREVIEW_LIMIT_MS else 0)
     }
 
-    fun pausePlayback() = panel.pausePlayback()
+    fun pausePlayback() = player.pausePlayback()
 
-    fun saveProgress() = panel.saveProgress()
+    fun saveProgress() = player.saveProgress()
 
     private fun reload() {
-        Cloud.fetchClasses(context) { items ->
+        Cloud.fetchClasses(context, prefs.isAdmin) { items ->
             if (!detached) {
                 remote = items
                 render()
@@ -64,13 +64,15 @@ class RecordedSection(context: Context) : LinearLayout(context) {
                 reload()
             }
         )
-        val items = (LocalLibrary(prefs).all() + remote).distinctBy { it.id }
+        val items = (LocalLibrary(prefs).all() + remote)
+            .filter { it.kind == AudioItem.KIND_CLASS }
+            .distinctBy { it.id }
         if (items.isEmpty()) {
             list.addView(
                 context.body(
                     tr(
-                        "No recorded classes yet. Teachers can add audio from the Teacher Dashboard.",
-                        "अभी कोई रिकॉर्डेड कक्षा नहीं है। शिक्षक अपने डैशबोर्ड से ऑडियो जोड़ सकते हैं।"
+                        "No recorded classes yet. Teachers can post audio from the Teacher Dashboard.",
+                        "अभी कोई रिकॉर्डेड कक्षा नहीं है। शिक्षक अपने डैशबोर्ड से ऑडियो पोस्ट कर सकते हैं।"
                     )
                 )
             )
@@ -78,7 +80,12 @@ class RecordedSection(context: Context) : LinearLayout(context) {
         }
         val guest = prefs.isGuest
         items.forEach { item ->
-            val badge = if (guest) (if (item.free) tr("Free preview", "मुफ़्त प्रीव्यू") else tr("Login required", "लॉगिन ज़रूरी")) else ""
+            val badge = when {
+                guest && item.free -> tr("Free preview", "मुफ़्त प्रीव्यू")
+                guest -> tr("Login required", "लॉगिन ज़रूरी")
+                !item.isPublic -> tr("Private", "निजी")
+                else -> ""
+            }
             val label = listOf(item.title, item.teacher, badge).filter { it.isNotBlank() }.joinToString("\n")
             val by = if (item.teacher.isBlank()) "" else tr(", by ${item.teacher}", ", शिक्षक ${item.teacher}")
             val note = if (badge.isBlank()) "" else ". $badge"

@@ -93,4 +93,26 @@ class AppPrefs(context: Context) {
     fun savePosition(id: String, ms: Int) {
         sp.edit().putInt("pos_$id", ms.coerceAtLeast(0)).apply()
     }
+
+    var isAdmin: Boolean
+        get() = sp.getBoolean("isAdmin", false)
+        set(v) { sp.edit().putBoolean("isAdmin", v).apply() }
+
+    var blocked: Boolean
+        get() = sp.getBoolean("blocked", false)
+        set(v) { sp.edit().putBoolean("blocked", v).apply() }
+
+    var guestReadMs: Long
+        get() = sp.getLong("guestReadMs", 0L)
+        set(v) { sp.edit().putLong("guestReadMs", v).apply() }
+
+    var questionsJson: String
+        get() = sp.getString("questions", "[]") ?: "[]"
+        set(v) { sp.edit().putString("questions", v).apply() }
+
+    fun asked(name: String): Boolean = sp.getBoolean("asked_$name", false)
+
+    fun markAsked(name: String) {
+        sp.edit().putBoolean("asked_$name", true).apply()
+    }
 }

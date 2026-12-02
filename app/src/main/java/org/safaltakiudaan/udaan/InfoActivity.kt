@@ -20,7 +20,7 @@ class InfoActivity : AppCompatActivity() {
             "about" -> { title = tr("About and contact", "परिचय और संपर्क"); about(col) }
             else -> { title = tr("Help", "सहायता"); help(col) }
         }
-        setContentView(ScrollView(this).apply { addView(col) })
+        setScreen(col)
     }
 
     private fun about(c: LinearLayout) {
@@ -100,8 +100,8 @@ class InfoActivity : AppCompatActivity() {
         )))
         c.addView(heading(tr("Guest, student and teacher", "अतिथि, छात्र और शिक्षक"), 20f))
         c.addView(body(tr(
-            "Guests can read documents, open free tutorials and preview free classes for three minutes. Students and teachers log in for full access. Teachers add audio classes and YouTube tutorials from the Teacher Dashboard.",
-            "अतिथि दस्तावेज़ पढ़ सकते हैं, मुफ़्त ट्यूटोरियल खोल सकते हैं और मुफ़्त कक्षाओं का तीन मिनट का प्रीव्यू सुन सकते हैं। छात्र और शिक्षक पूरी पहुँच के लिए लॉगिन करते हैं। शिक्षक अपने डैशबोर्ड से ऑडियो कक्षाएँ और YouTube ट्यूटोरियल जोड़ते हैं।"
+            "Guests can read a PDF for one minute, open free tutorials and preview free classes for three minutes. Students and teachers log in for full access. Teachers record or upload audio classes and tutorials and add YouTube links from the Teacher Dashboard. Students can ask a teacher a question by voice inside a class.",
+            "अतिथि एक मिनट तक PDF पढ़ सकते हैं, मुफ़्त ट्यूटोरियल खोल सकते हैं और मुफ़्त कक्षाओं का तीन मिनट का प्रीव्यू सुन सकते हैं। छात्र और शिक्षक पूरी पहुँच के लिए लॉगिन करते हैं। शिक्षक अपने डैशबोर्ड से ऑडियो कक्षाएँ और ट्यूटोरियल रिकॉर्ड या अपलोड करते हैं और YouTube लिंक जोड़ते हैं। छात्र कक्षा के अंदर आवाज़ में शिक्षक से सवाल पूछ सकते हैं।"
         )))
         c.addView(heading(tr("TalkBack tips", "TalkBack सुझाव"), 20f))
         c.addView(body(tr(

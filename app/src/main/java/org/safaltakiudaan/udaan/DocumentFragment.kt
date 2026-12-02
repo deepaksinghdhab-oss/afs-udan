@@ -5,6 +5,9 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
@@ -21,14 +24,21 @@ import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.text.PDFTextStripper
 import java.io.File
 
-/** Reads pasted text, text files and PDFs aloud. The reading language is detected from the text. */
+/**
+ * Reads pasted text, text files and PDFs aloud. The reading language is detected from the text.
+ * Opening a file needs the storage permission. Guests may read a file for one minute in total.
+ */
 class DocumentFragment : Fragment() {
     private var chunks: List<String> = emptyList()
     private var index = 0
     private var playing = false
     private var pausedInPlace = false
     private var pickerOpen = false
+    private var fromFile = false
+    private var readingStartedAt = 0L
     private var audioFile: File? = null
+
+    private val handler = Handler(Looper.getMainLooper())
 
     private lateinit var prefs: AppPrefs
     private lateinit var statusView: TextView
@@ -41,6 +51,13 @@ class DocumentFragment : Fragment() {
     private val picker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         pickerOpen = false
         if (uri != null) loadUri(uri, false)
+    }
+
+    private val limitCheck = object : Runnable {
+        override fun run() {
+            if (!playing) return
+            if (usedMs() >= GUEST_PDF_LIMIT_MS) limitReached() else handler.postDelayed(this, 500)
+        }
     }
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
@@ -68,7 +85,7 @@ class DocumentFragment : Fragment() {
             ctx.bigButton(tr("Read this text", "यह टेक्स्ट पढ़ें"), tr("Read the typed text aloud", "लिखा हुआ टेक्स्ट बोलकर पढ़ें")) {
                 val text = input.text.toString().trim()
                 if (text.isEmpty()) ctx.toast(tr("Please paste or type some text first", "पहले कुछ टेक्स्ट पेस्ट करें या लिखें"))
-                else loadText(text, true)
+                else loadText(text, true, false)
             }
         )
         col.addView(statusView)
@@ -102,6 +119,7 @@ class DocumentFragment : Fragment() {
         speech?.onProblem = { message ->
             playing = false
             pausedInPlace = false
+            stopClock()
             updatePlay()
             if (isAdded) setStatus(message, true)
         }
@@ -117,30 +135,54 @@ class DocumentFragment : Fragment() {
         speech?.onNotice = null
         playing = false
         pausedInPlace = false
+        stopClock()
         super.onDestroyView()
     }
+
+    // ---- Opening files (permission first) ------------------------------------------------
 
     /** The only place a file picker is opened, and never twice at once. */
     private fun openPicker() {
         if (pickerOpen) return
-        pickerOpen = true
-        try {
-            picker.launch(arrayOf("application/pdf", "text/plain"))
-        } catch (e: ActivityNotFoundException) {
-            pickerOpen = false
-            context?.toast(tr("No file picker is available", "कोई फ़ाइल चुनने वाला ऐप उपलब्ध नहीं है"))
+        val start: () -> Unit = {
+            pickerOpen = true
+            try {
+                picker.launch(arrayOf("application/pdf", "text/plain"))
+            } catch (e: ActivityNotFoundException) {
+                pickerOpen = false
+                context?.toast(tr("No file picker is available", "कोई फ़ाइल चुनने वाला ऐप उपलब्ध नहीं है"))
+            }
         }
+        val gate = context?.findGate()
+        if (gate == null) start() else gate.require(Need.STORAGE, start)
     }
 
     fun openIncoming(intent: Intent): Boolean {
         when (intent.action) {
-            Intent.ACTION_VIEW -> intent.data?.let { loadUri(it, true); return true }
+            Intent.ACTION_VIEW -> {
+                val uri = intent.data ?: return false
+                readWithPermission(uri)
+                return true
+            }
             Intent.ACTION_SEND -> {
-                streamExtra(intent)?.let { loadUri(it, true); return true }
-                intent.getStringExtra(Intent.EXTRA_TEXT)?.let { loadText(it, true); return true }
+                val stream = streamExtra(intent)
+                if (stream != null) {
+                    readWithPermission(stream)
+                    return true
+                }
+                val text = intent.getStringExtra(Intent.EXTRA_TEXT)
+                if (text != null) {
+                    loadText(text, true, false)
+                    return true
+                }
             }
         }
         return false
+    }
+
+    private fun readWithPermission(uri: Uri) {
+        val gate = context?.findGate()
+        if (gate == null) loadUri(uri, true) else gate.require(Need.STORAGE) { loadUri(uri, true) }
     }
 
     @Suppress("DEPRECATION")
@@ -173,17 +215,19 @@ class DocumentFragment : Fragment() {
                             "पढ़ने योग्य टेक्स्ट नहीं मिला। यह PDF स्कैन की हुई छवि हो सकती है।"
                         ), true
                     )
-                    else -> loadText(text, autoplay)
+                    else -> loadText(text, autoplay, true)
                 }
             }
         }.start()
     }
 
-    private fun loadText(text: String, autoplay: Boolean) {
+    private fun loadText(text: String, autoplay: Boolean, fromFile: Boolean) {
         speech?.stop()
         playing = false
         pausedInPlace = false
+        stopClock()
         updatePlay()
+        this.fromFile = fromFile
         chunks = split(text)
         index = 0
         if (chunks.isEmpty()) {
@@ -210,9 +254,63 @@ class DocumentFragment : Fragment() {
         return out.filter { it.isNotBlank() }
     }
 
+    // ---- Guest reading limit -------------------------------------------------------------
+
+    private fun limited() = fromFile && prefs.isGuest
+
+    private fun usedMs(): Long =
+        prefs.guestReadMs + if (readingStartedAt > 0L) SystemClock.elapsedRealtime() - readingStartedAt else 0L
+
+    /** Returns false (after showing the login prompt) when a guest has used up the free minute. */
+    private fun startClock(): Boolean {
+        if (!limited()) return true
+        if (prefs.guestReadMs >= GUEST_PDF_LIMIT_MS) {
+            showLimitPrompt()
+            return false
+        }
+        if (readingStartedAt == 0L) {
+            readingStartedAt = SystemClock.elapsedRealtime()
+            handler.postDelayed(limitCheck, 500)
+        }
+        return true
+    }
+
+    private fun stopClock() {
+        handler.removeCallbacks(limitCheck)
+        if (readingStartedAt > 0L) {
+            if (limited()) {
+                prefs.guestReadMs = (prefs.guestReadMs + SystemClock.elapsedRealtime() - readingStartedAt)
+                    .coerceAtMost(GUEST_PDF_LIMIT_MS)
+            }
+            readingStartedAt = 0L
+        }
+    }
+
+    private fun limitReached() {
+        speech?.stop()
+        playing = false
+        pausedInPlace = false
+        stopClock()
+        updatePlay()
+        setStatus(tr("The 1 minute guest reading limit has been reached.", "अतिथि के लिए 1 मिनट की पढ़ने की सीमा पूरी हो गई।"))
+        showLimitPrompt()
+    }
+
+    private fun showLimitPrompt() {
+        context?.promptLogin(
+            tr(
+                "Your 1 minute of free reading has ended. Log in to keep reading.",
+                "आपका 1 मिनट का मुफ़्त पढ़ना पूरा हो गया। पढ़ना जारी रखने के लिए लॉगिन करें।"
+            )
+        )
+    }
+
+    // ---- Reading -------------------------------------------------------------------------
+
     private fun speakCurrent() {
         val engine = speech ?: return
         val text = chunks.getOrNull(index) ?: return
+        if (!startClock()) return
         playing = true
         pausedInPlace = false
         updatePlay()
@@ -232,6 +330,7 @@ class DocumentFragment : Fragment() {
                 speakCurrent()
             } else {
                 playing = false
+                stopClock()
                 updatePlay()
                 setStatus(tr("Finished reading", "पढ़ना पूरा हुआ"), true)
             }
@@ -244,18 +343,20 @@ class DocumentFragment : Fragment() {
             return
         }
         val engine = speech ?: return
-        when {
-            playing -> {
-                pausedInPlace = engine.pause()
-                playing = false
-                updatePlay()
-            }
-            pausedInPlace && engine.resume() -> {
-                pausedInPlace = false
-                playing = true
-                updatePlay()
-            }
-            else -> speakCurrent()
+        if (playing) {
+            pausedInPlace = engine.pause()
+            playing = false
+            stopClock()
+            updatePlay()
+            return
+        }
+        if (!startClock()) return
+        if (pausedInPlace && engine.resume()) {
+            pausedInPlace = false
+            playing = true
+            updatePlay()
+        } else {
+            speakCurrent()
         }
     }
 
@@ -263,6 +364,7 @@ class DocumentFragment : Fragment() {
         speech?.stop()
         playing = false
         pausedInPlace = false
+        stopClock()
         updatePlay()
         if (chunks.isNotEmpty()) setStatus(tr("Stopped", "बंद किया गया"))
     }
@@ -312,6 +414,7 @@ class DocumentFragment : Fragment() {
         engine.stop()
         playing = false
         pausedInPlace = false
+        stopClock()
         updatePlay()
         val dir = File(ctx.cacheDir, "audio").apply { mkdirs() }
         val file = File(dir, "udaan_section_${index + 1}.wav")

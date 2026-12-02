@@ -125,7 +125,7 @@ class SettingsActivity : AppCompatActivity() {
             prefs.displayName = ""
             openLogin()
         })
-        setContentView(ScrollView(this).apply { addView(col) })
+        setScreen(col)
     }
 
     private fun radio(label: String) = RadioButton(this).apply {

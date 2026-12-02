@@ -18,8 +18,9 @@ class ClassesFragment : Fragment() {
         val rec = RecordedSection(ctx)
         val live = LiveSection(ctx).apply { visibility = View.GONE }
         val tutorials = TutorialsSection(ctx).apply { visibility = View.GONE }
-        rec.onStarted = { live.stop() }
-        live.onStarted = { rec.pausePlayback() }
+        rec.onStarted = { live.stop(); tutorials.pausePlayback() }
+        live.onStarted = { rec.pausePlayback(); tutorials.pausePlayback() }
+        tutorials.onStarted = { live.stop(); rec.pausePlayback() }
 
         val tabLayout = TabLayout(ctx)
         tabLayout.addTab(tabLayout.newTab().setText(tr("Recorded", "रिकॉर्डेड")).setContentDescription(tr("Recorded classes tab", "रिकॉर्डेड कक्षाएँ टैब")))
